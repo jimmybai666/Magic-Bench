@@ -30,6 +30,54 @@ flowchart LR
 
 真实评测由模型自行选择查看哪些画面。模拟测试使用固定动作和占位答案。两种模式都保存操作轨迹，轨迹本身不计分。
 
+## 项目结构
+
+日常评测只需用到根目录的四个脚本，按 **准备视频 → 运行任务 → 独立评分 → 汇总结果** 的顺序使用。模拟测试会自动调用本地裁判，跳过 `judge.py`。
+
+```text
+Magic-Bench/
+├── prepare.py                 # 下载、校验视频，按需导出 Harbor 任务
+├── run.py                     # 启动模拟或真实作答，支持续跑
+├── judge.py                   # 对真实作答调用独立裁判
+├── summarize.py               # 汇总成绩、用量和失败记录
+├── requirements.txt           # 宿主机 Python 依赖
+├── .env.example               # 环境变量示例
+├── docs/protocol-b.md         # 实验与复现指南
+├── sandbox/
+│   ├── Dockerfile             # 全部 16 题共用的镜像
+│   └── relay.py               # 容器内的模型请求中继
+├── tasks/                     # 001–016，每题目录结构相同
+│   ├── magic-task-001/
+│   │   ├── instruction.md     # 模型收到的题干和输出要求
+│   │   ├── task.toml          # 视频编号、题型、资源与超时配置
+│   │   ├── solution/solve.sh  # Oracle 参考作答脚本
+│   │   └── tests/             # 这道题的评分材料
+│   │       ├── ground_truth.json  # 参考答案与标注
+│   │       ├── quality.toml       # 裁判规则，当前使用 [pilot]
+│   │       ├── run_judge.py       # 解析答案并计算分数
+│   │       └── test.sh            # Harbor 验证入口
+│   └── …                      # 其余 15 题
+├── scripts/                   # 任务生成、模型网关、预算和轨迹处理
+├── smoke_test/                # 模拟模型、模拟裁判和链路检查
+└── tests/                     # 整个项目的评分、配置和续跑测试
+```
+
+**下载或运行后才会出现的目录**（默认路径，不随 Git 仓库分发）
+
+```text
+Magic-Bench/
+├── videos/                    # 下载的题目片段，如 001 对应 L1-01.mp4
+├── prepared/                  # 仅在指定 --export prepared 时生成
+└── runs/
+    ├── mock-<编号>/           # 模拟批次
+    └── live-<编号>/           # 真实批次
+        ├── status.json        # 作答进度和失败题号
+        ├── summary.json       # 逐题结果和汇总成绩
+        ├── results/001/       # 001 的答案、轨迹、图片和评分
+        ├── jobs/              # Harbor 原始运行记录
+        └── attempts/          # 续跑时归档的旧尝试
+```
+
 ## 环境要求
 
 **推荐 Ubuntu 24.04 x86-64 + Python 3.12 + Docker Compose。** 使用远程模型 API 或模拟测试时，本机无需 GPU、CUDA 或模型权重。
