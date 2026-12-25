@@ -1,4 +1,4 @@
-"""Validate Pilot sources, then stage only the current task."""
+"""Validate pilot task sources and videos, and stage standalone Harbor tasks."""
 
 import hashlib
 import json
@@ -8,15 +8,15 @@ import tomllib
 from pathlib import Path as P
 
 ROOT = P(__file__).resolve().parents[1]
-HASHES = json.loads((ROOT / "scripts/sha256.json").read_text())
-IMAGE = "magicbench/agent:dsh-0.3.0-rc.4"
-MEDIA = json.loads((ROOT / "scripts/videos.json").read_text())
+HASHES = json.loads((ROOT / "scripts/sha256.json").read_text(encoding="utf-8"))
+IMAGE = "magicbench/base:latest"
+MEDIA = json.loads((ROOT / "scripts/videos.json").read_text(encoding="utf-8"))
 IDS = [f"{n:03}" for n in range(1, 17)]
 
 
 def source(number):
     name = "magic-task-" + number
-    base = (ROOT / "tasks") / name
+    base = ROOT / "tasks" / name
     hashes = {k: v for k, v in HASHES.items() if k.startswith(name + "/")}
     if len(hashes) != 7:
         raise ValueError("Expected 001..016")
@@ -27,12 +27,10 @@ def source(number):
 
 
 def video_for(number, base):
-    metadata = tomllib.loads((base / "task.toml").read_text())["metadata"]
+    metadata = tomllib.loads((base / "task.toml").read_text(encoding="utf-8"))["metadata"]
     video = (
         P(os.getenv("MB_VIDEOS", ROOT / "videos")) / (metadata["task_id"] + ".mp4")
     ).resolve(strict=True)
-    if not video.is_file():
-        raise ValueError("Missing video")
     with video.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     if digest != MEDIA["sha256"][metadata["task_id"]]:
@@ -40,57 +38,50 @@ def video_for(number, base):
     return video, digest
 
 
-def stage(t, base, video, token, live):
+def write(path, text, mode=None):
+    path.write_text(text, encoding="utf-8", newline="\n")
+    if mode is not None:
+        path.chmod(mode)
+
+
+def stage(t, base, video, judge="llm", offline=True):
+    """Write one standalone Harbor task at t.
+
+    judge="llm": the original verifier, which calls MB_JUDGE_* from the verifier container.
+    judge="mock": a local exact-match judge, for oracle self-tests without a paid API.
+    offline: the agent container gets no network interface (docker network_mode: none).
+    """
     (t / "environment").mkdir(parents=True)
     shutil.copyfile(base / "instruction.md", t / "instruction.md")
-    cfg = (base / "task.toml").read_text()
+    shutil.copytree(base / "solution", t / "solution")
+    (t / "solution/solve.sh").chmod(0o755)
+    (t / "tests").mkdir()
+    for f in ("quality.toml", "ground_truth.json", "run_judge.py"):
+        shutil.copyfile(base / "tests" / f, t / "tests" / f)
+    cfg = (base / "task.toml").read_text(encoding="utf-8")
     cfg = cfg.replace("[agent]", "[agent]\nuser = 'agent'")
-    cfg = cfg[: cfg.index("[verifier.env]")] + cfg[cfg.index("[environment]") :]
-    if live:
-        (t / "tests").mkdir()
-        (t / "tests/test.sh").write_text("#!/bin/sh\nexit 1\n")
-        service = ROOT / "sandbox/relay.py"
+    if judge == "mock":
+        shutil.copyfile(ROOT / "harbor/mock_judge.py", t / "tests/mock.py")
+        write(t / "tests/original.sh", (base / "tests/test.sh").read_text(encoding="utf-8"), 0o755)
+        write(t / "tests/test.sh", "#!/bin/bash\nexec python3 /tests/mock.py\n", 0o755)
+        cfg = cfg[: cfg.index("[verifier.env]")] + cfg[cfg.index("[environment]") :]
     else:
-        (t / "tests").mkdir()
-        for f in ("quality.toml", "ground_truth.json", "run_judge.py"):
-            shutil.copyfile(base / "tests" / f, t / "tests" / f)
-        shutil.copyfile(base / "tests/test.sh", t / "tests/original.sh")
-        shutil.copyfile(ROOT / "smoke_test/mock_judge.py", t / "tests/mock.py")
-        (t / "tests/test.sh").write_text("#!/bin/bash\nexec python3 /tests/mock.py\n")
-        service = ROOT / "smoke_test/mock_model.py"
-    if live is None:
-        shutil.copytree(base / "solution", t / "solution")
-        (t / "solution/solve.sh").chmod(0o755)
-        service = None
-    (t / "tests/test.sh").chmod(0o755)
-    (t / "task.toml").write_text(cfg + f'\ndocker_image = "{IMAGE}"\n')
-    # Only task-local copies are mounted. Keep the original dataset outside the sandbox.
-    mounts = []
-    for src, target in [(service, "/opt/service.py"), (video, "/app/data/video.mp4")]:
-        if src is None:
-            continue
-        local = t / "environment" / P(target).name
-        shutil.copyfile(src, local)
-        local.chmod(0o444)
-        mounts.append((local, target, True))
-    volumes = [
-        dict(type="bind", source=str(p).replace("$", "$$"), target=dest, read_only=ro)
-        for p, dest, ro in mounts
-    ]
+        shutil.copyfile(base / "tests/test.sh", t / "tests/test.sh")
+        (t / "tests/test.sh").chmod(0o755)
+    write(t / "task.toml", cfg + f'docker_image = "{IMAGE}"\n')
     main = dict(
         image=IMAGE,
         pull_policy="never",
-        network_mode="none",
-        labels={"org.magicbench.trial": token},
-        security_opt=["no-new-privileges:true"],
-        command=["python3", "/opt/service.py"] if service else ["sleep", "infinity"],
-        volumes=volumes,
+        command=["sleep", "infinity"],
+        volumes=[dict(type="bind", source=video.as_posix().replace("$", "$$"),
+                      target="/app/data/video.mp4", read_only=True)],
     )
-    (t / "environment/docker-compose.yaml").write_text(
-        json.dumps({"services": {"main": main}}, indent=2)
-    )
+    if offline:
+        main["network_mode"] = "none"
+    write(t / "environment/docker-compose.yaml",
+          json.dumps({"services": {"main": main}}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
-    for i in range(1, 17):
-        print(source(f"{i:03}").name, "OK")
+    for i in IDS:
+        print(source(i).name, "OK")

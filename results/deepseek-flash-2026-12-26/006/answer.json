@@ -1,0 +1,23 @@
+{
+  "answer": "I'm fine thank and you~",
+  "coarse": "两次字幕牌切换中共同出现的英文文字是“I'm fine thank and you~”。第一次切换时它与“Hi~”同时可见，第二次切换时它与“From Taiwan”同时可见。",
+  "key_moments": [
+    {
+      "time_sec": 3.7,
+      "observation": "魔术师手中同时露出写有“I'm fine thank and you~”的牌和写有“Hi~”的牌，两种文字都清晰可见。"
+    },
+    {
+      "time_sec": 3.9,
+      "observation": "画面中仍同时可见上方倾斜的“I'm fine thank and you~”牌与下方的“Hi~”牌。"
+    },
+    {
+      "time_sec": 7.8,
+      "observation": "魔术师切换字幕牌时，画面中同时可见写有“I'm fine thank and you~”的牌和写有“From Taiwan”的牌。"
+    },
+    {
+      "time_sec": 7.9,
+      "observation": "“I'm fine thank and you~”与“From Taiwan”两种文字仍在切换过程中同时可见。"
+    }
+  ],
+  "reasoning": "逐帧检查可见两次字幕牌切换：第一次从“Hi~”切换到“I'm fine thank and you~”，切换过程中两牌并存；第二次从“I'm fine thank and you~”切换到“From Taiwan”，切换过程中两牌也并存。因此两次切换中共同出现的文字是“I'm fine thank and you~”。"
+}

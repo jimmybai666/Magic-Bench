@@ -1,0 +1,377 @@
+{
+  "levels": {
+    "L1": {
+      "graded": 5,
+      "total": 5,
+      "answer": 5,
+      "main": 5
+    },
+    "L2": {
+      "graded": 5,
+      "total": 5,
+      "answer": 5,
+      "main": 5
+    },
+    "L3": {
+      "graded": 6,
+      "total": 6,
+      "answer": 3,
+      "mechanism": 0,
+      "main": 0
+    }
+  },
+  "tasks": [
+    {
+      "task": "001",
+      "video": "L1-01",
+      "level": "L1",
+      "started_at": "2026-12-25T16:39:05.740001Z",
+      "finished_at": "2026-12-25T16:40:19.800220Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 115113,
+        "total_completion_tokens": 2821,
+        "total_cached_tokens": 109568,
+        "steps": 13,
+        "tool_calls": {
+          "bash": 6,
+          "read_image": 4,
+          "write": 1
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "002",
+      "video": "L1-02",
+      "level": "L1",
+      "started_at": "2026-12-25T16:39:05.902121Z",
+      "finished_at": "2026-12-25T16:41:08.659187Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 417590,
+        "total_completion_tokens": 7374,
+        "total_cached_tokens": 402048,
+        "steps": 28,
+        "tool_calls": {
+          "bash": 14,
+          "read_image": 11,
+          "write": 1
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "003",
+      "video": "L1-03",
+      "level": "L1",
+      "started_at": "2026-12-25T16:39:05.958250Z",
+      "finished_at": "2026-12-25T16:40:39.342164Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 142268,
+        "total_completion_tokens": 2941,
+        "total_cached_tokens": 133120,
+        "steps": 15,
+        "tool_calls": {
+          "bash": 8,
+          "read_image": 5
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "004",
+      "video": "L1-04",
+      "level": "L1",
+      "started_at": "2026-12-25T16:39:06.015045Z",
+      "finished_at": "2026-12-25T16:41:44.042487Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 372568,
+        "total_completion_tokens": 9488,
+        "total_cached_tokens": 358016,
+        "steps": 24,
+        "tool_calls": {
+          "bash": 11,
+          "read_image": 10,
+          "write": 1
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "005",
+      "video": "L1-05",
+      "level": "L1",
+      "started_at": "2026-12-25T16:40:20.032983Z",
+      "finished_at": "2026-12-25T16:43:59.224889Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 1132189,
+        "total_completion_tokens": 15290,
+        "total_cached_tokens": 1079424,
+        "steps": 34,
+        "tool_calls": {
+          "bash": 14,
+          "read_image": 39
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "006",
+      "video": "L2-01",
+      "level": "L2",
+      "started_at": "2026-12-25T16:40:39.557581Z",
+      "finished_at": "2026-12-25T16:43:46.065922Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 349328,
+        "total_completion_tokens": 7168,
+        "total_cached_tokens": 332416,
+        "steps": 23,
+        "tool_calls": {
+          "bash": 9,
+          "read_image": 11,
+          "write": 1
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "007",
+      "video": "L2-02",
+      "level": "L2",
+      "started_at": "2026-12-25T16:41:08.771171Z",
+      "finished_at": "2026-12-25T16:49:15.980681Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 3644223,
+        "total_completion_tokens": 65411,
+        "total_cached_tokens": 3577344,
+        "steps": 58,
+        "tool_calls": {
+          "bash": 32,
+          "read_image": 60
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "008",
+      "video": "L2-03",
+      "level": "L2",
+      "started_at": "2026-12-25T16:41:44.158126Z",
+      "finished_at": "2026-12-25T16:53:32.562289Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 9315179,
+        "total_completion_tokens": 107634,
+        "total_cached_tokens": 9194496,
+        "steps": 105,
+        "tool_calls": {
+          "bash": 48,
+          "read_image": 55
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "009",
+      "video": "L2-04",
+      "level": "L2",
+      "started_at": "2026-12-25T16:43:46.178198Z",
+      "finished_at": "2026-12-25T16:48:50.698203Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 637002,
+        "total_completion_tokens": 18660,
+        "total_cached_tokens": 605696,
+        "steps": 24,
+        "tool_calls": {
+          "bash": 14,
+          "read_image": 30
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "010",
+      "video": "L2-05",
+      "level": "L2",
+      "started_at": "2026-12-25T16:43:59.336410Z",
+      "finished_at": "2026-12-25T16:46:15.621831Z",
+      "status": "graded",
+      "answer": 1,
+      "main": 1,
+      "usage": {
+        "total_prompt_tokens": 260060,
+        "total_completion_tokens": 11492,
+        "total_cached_tokens": 246528,
+        "steps": 18,
+        "tool_calls": {
+          "bash": 11,
+          "read_image": 8
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "011",
+      "video": "L3-01",
+      "level": "L3",
+      "started_at": "2026-12-25T16:46:15.858785Z",
+      "finished_at": "2026-12-25T16:55:11.438287Z",
+      "status": "graded",
+      "answer": 1,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 3795414,
+        "total_completion_tokens": 47856,
+        "total_cached_tokens": 3689216,
+        "steps": 63,
+        "tool_calls": {
+          "bash": 21,
+          "read_image": 116,
+          "read": 1
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "012",
+      "video": "L3-02",
+      "level": "L3",
+      "started_at": "2026-12-25T16:48:50.906090Z",
+      "finished_at": "2026-12-25T16:57:41.889514Z",
+      "status": "graded",
+      "answer": 0,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 3032212,
+        "total_completion_tokens": 36722,
+        "total_cached_tokens": 2976000,
+        "steps": 67,
+        "tool_calls": {
+          "bash": 36,
+          "read_image": 52
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "013",
+      "video": "L3-03",
+      "level": "L3",
+      "started_at": "2026-12-25T16:49:16.205029Z",
+      "finished_at": "2026-12-25T17:08:18.622730Z",
+      "status": "graded",
+      "answer": 1,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 7680487,
+        "total_completion_tokens": 67014,
+        "total_cached_tokens": 7563648,
+        "steps": 111,
+        "tool_calls": {
+          "bash": 57,
+          "read_image": 146
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "014",
+      "video": "L3-04",
+      "level": "L3",
+      "started_at": "2026-12-25T16:53:32.672715Z",
+      "finished_at": "2026-12-25T17:04:19.016978Z",
+      "status": "graded",
+      "answer": 0,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 3834463,
+        "total_completion_tokens": 36536,
+        "total_cached_tokens": 3769472,
+        "steps": 81,
+        "tool_calls": {
+          "bash": 30,
+          "read_image": 49
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "015",
+      "video": "L3-05",
+      "level": "L3",
+      "started_at": "2026-12-25T16:55:11.551021Z",
+      "finished_at": "2026-12-25T17:13:04.445661Z",
+      "status": "graded",
+      "answer": 1,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 7590933,
+        "total_completion_tokens": 89205,
+        "total_cached_tokens": 7509888,
+        "steps": 98,
+        "tool_calls": {
+          "bash": 50,
+          "read_image": 110
+        }
+      },
+      "exception": false
+    },
+    {
+      "task": "016",
+      "video": "L3-06",
+      "level": "L3",
+      "started_at": "2026-12-25T16:57:42.010847Z",
+      "finished_at": "2026-12-25T17:07:11.637703Z",
+      "status": "graded",
+      "answer": 0,
+      "mechanism": 0,
+      "main": 0,
+      "usage": {
+        "total_prompt_tokens": 2300787,
+        "total_completion_tokens": 29498,
+        "total_cached_tokens": 2229632,
+        "steps": 50,
+        "tool_calls": {
+          "bash": 22,
+          "read_image": 78
+        }
+      },
+      "exception": false
+    }
+  ],
+  "tokens": {
+    "total_prompt_tokens": 44619816,
+    "total_completion_tokens": 555110,
+    "total_cached_tokens": 43776512
+  }
+}
