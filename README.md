@@ -8,13 +8,13 @@ MagicBench 用魔术表演视频评测视觉 agent：模型要自己抽帧、放
 
 ```mermaid
 flowchart LR
-    A[tasks/ 原题] -->|prepare.py --export| B[Harbor 任务]
-    V[videos/ 本地视频] -->|只读挂载| B
-    B -->|harbor run| C[容器内 agent 抽帧看图]
-    C --> D[/app/output/answer.json]
-    D --> E[裁判评分]
-    G[参考答案] --> E
-    E --> F[jobs/ 分数与轨迹]
+    A["tasks/ 原题"] -->|"prepare.py --export"| B["Harbor 任务"]
+    V["videos/ 本地视频"] -->|"只读挂载"| B
+    B -->|"harbor run"| C["容器内 agent 抽帧看图"]
+    C --> D["answer.json"]
+    D --> E["裁判评分"]
+    G["参考答案"] --> E
+    E --> F["jobs/ 分数与轨迹"]
 ```
 
 ## 题目构成
