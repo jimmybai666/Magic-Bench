@@ -1,43 +1,75 @@
-# MagicBench · Protocol B
+# MagicBench
 
-[16 道试验题与视频](https://huggingface.co/datasets/baibaidelaobai/MagicBench-toy16) · Harbor 0.31.0 · DeepSeek Harness 0.3.0-rc.4
+MagicBench 测试 AI 能否自己查找视频证据、追踪道具变化并解释魔术原理。本仓库提供 [16 道试验题](https://huggingface.co/datasets/baibaidelaobai/MagicBench-toy16) 的 **Protocol B** 评测。模型可以自己写代码抽帧、放大局部、反复看图，再提交答案。
 
-Agent 在独立容器内编写代码检查视频，可多轮抽帧、裁剪、看图和提取音轨。每题只挂载当前片段，时间从 0 秒起算。16 题共用 `sandbox/Dockerfile`，只构建一次镜像。
+**第一次使用，先跑下面两题。无需 API Key，看到两题完成即可停止。**
 
-## 先跑两题，默认不调用付费 API
+## 1. 跑通两题
 
-在 Linux x86-64 或 WSL2 的项目根目录操作。需要 Python 3.11+、本机 Docker Engine 和 Compose 插件。首次安装、构建和下载视频需要联网。
+使用 Linux x86-64 或 Windows 的 WSL2 Ubuntu。请在 Bash 终端操作，准备好 Git、Python 3.11+（含 venv）和带 Compose 插件的 Docker。首次安装和下载视频需要联网。
+
+### 获取代码并检查 Docker
+
+```bash
+git clone https://github.com/jimmybai666/Magic-Bench.git
+cd Magic-Bench
+docker info
+docker compose version
+```
+
+已有仓库可直接进入项目根目录。若 `docker info` 无法连接，先启动 Docker。使用 WSL2 时，请确认 Docker Desktop 已为当前 Ubuntu 开启 WSL Integration。
+
+### 安装环境，只需一次
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 docker build -t magicbench/agent:dsh-0.3.0-rc.4 sandbox
+```
+
+16 题共用一个镜像，每题启动独立容器，只挂载当前视频。以后重新打开终端，进入项目目录并执行 `source .venv/bin/activate` 即可。
+
+### 下载片段并运行模拟测试
+
+```bash
 python prepare.py --download --tasks 001 013
 python run.py --tasks 001 013
 ```
 
-已有视频可设置 `MB_VIDEOS` 指向含 `L1-01.mp4` 等文件的目录。准备脚本对照固定版本校验 SHA-256，不覆盖同名文件。全部 16 题用 `python prepare.py --download` 和 `python run.py --all`。
+001 测直接观察，013 测截断预测。模拟模型按预设步骤抽帧、裁剪、两次读图，再提交占位答案。Harbor 负责调度容器和保存轨迹，DeepSeek Harness 负责执行工具调用。
 
-模拟模式按预设步骤抽帧和放大，验证两次读图、工具轨迹和独立裁判。**预期两题均为 0 分**，模拟答案是占位文本。以终端显示的运行目录中 `status.json` 的 `completed` 判断流程是否通过。
+**成功标志**是终端先后出现以下两行，中间会有其他日志。
 
-## 查看结果与续跑
-
-将下方路径替换成启动时打印的目录。续跑跳过已完成的题，原失败记录移到 `attempts/`。
-
-```bash
-RUN=runs/mock-替换为实际编号
-python summarize.py "$RUN"
-python run.py --resume "$RUN"
+```text
+001 completed
+013 completed
 ```
 
-- `summary.json` 汇总完成情况、评分和用量。模拟分数不进入正式统计。
-- `results/001/` 保存题干、视频指纹、Harbor 日志、ATIF 轨迹和提交的答案。真实模式还保存请求记录和去重后的图片。
-- `jobs/` 保存 Harbor 原始产物。运行目录可能包含答案、视频帧和模型输出，请勿公开。
+模拟答案故意写错，所以单题得 0 分正常。汇总中的 `main.n` 为 0，表示没有真实模型成绩。要测模型能力，请继续到第 3 节。
 
-## 真实评测，单独计费
+## 2. 查看结果
 
-先确认模拟通过，并核对 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。网关限定 deepseek-flash，按每百万 token 缓存命中 0.04 元、未命中 2 元、输出 8 元估算。价格变化时请先更新 `scripts/gateway.py`。以下命令在 Bash 中执行。
+运行开始时，终端会打印本批次的完整路径。也可以在项目的 `runs/` 下找到它。模拟目录以 `mock-` 开头，真实目录以 `live-` 开头。
+
+| 想看什么 | 打开本批次目录下的文件 |
+|---|---|
+| 整批是否成功 | `status.json`，全部完成时 `state` 为 `completed` |
+| 成绩、用量和失败题号 | `summary.json`，逐题查看 `tasks` |
+| 001 的工具调用及观察结果 | `results/001/trajectory.json`，采用 ATIF 格式 |
+| 001 提交的答案 | `results/001/answer.json` |
+| 001 的运行错误 | `results/001/harbor.log` |
+| 真实评测传给模型的图片 | `results/001/images/` |
+
+只需把路径中的 `001` 换成其他题号即可。运行目录包含视频帧、模型输出等实验材料，请勿公开上传。
+
+## 3. 真实评测（付费）
+
+**作答和评分分两次执行，分别计费。** 建议先试 001。模拟通过只能说明流程可运行。新版容器仍需在有 Docker 的机器上做端到端验证。
+
+### 第一步 · 让真实模型作答
+
+先核对 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。当前网关使用 `deepseek-flash`，每批模型费用估算上限为 3 元，裁判另计。下方命令会提示输入密钥，输入时不回显。
 
 ```bash
 read -rsp 'DeepSeek API Key ' DEEPSEEK_API_KEY && echo
@@ -46,34 +78,73 @@ python run.py --live --tasks 001
 unset DEEPSEEK_API_KEY MB_CONFIRM_PRICING
 ```
 
-每题限 30 分钟、累计 50 次网关请求。每个运行目录的模型费用估算上限为 3 元，单次先预留约 2.16 元，再按返回用量结算。用量未知时保留预留额。续跑用 `python run.py --live --resume "$RUN"`，需重新设置密钥和确认价格。新建运行目录会重新计算预算。实际费用以供应商账单为准。
+保存终端打印的 `runs/live-...` 路径。此时模型已提交的答案可以查看，主分要等裁判运行后才有。
 
-容器禁用外网，真实任务不带参考答案和解题脚本。宿主机将对话及选取的图片发送到模型服务。**裁判另行计费**，会收到题干、参考答案和模型提交的评分字段。仅使用可信、兼容 Chat Completions 的 HTTPS 服务。
+### 第二步 · 用独立裁判评分
+
+准备可信的、兼容 Chat Completions 的 HTTPS 服务。按提示粘贴上一步的运行目录，输入裁判服务的 API 基础地址（不含 `/chat/completions`）、模型名和密钥。裁判会收到题干、参考答案和待评分字段。
 
 ```bash
-RUN=runs/live-替换为实际编号
-export MB_JUDGE_BASE=https://judge.example.org/v1 MB_JUDGE_MODEL=替换为实际模型
-read -rsp 'Judge API Key ' MB_JUDGE_KEY && echo
-export MB_JUDGE_KEY
+read -rp '本批次 live 目录 ' RUN
+read -rp '裁判 API 基础地址 ' MB_JUDGE_BASE
+read -rp '裁判模型名 ' MB_JUDGE_MODEL
+read -rsp '裁判 API Key ' MB_JUDGE_KEY && echo
+export MB_JUDGE_BASE MB_JUDGE_MODEL MB_JUDGE_KEY
 python judge.py "$RUN" --confirm-paid
 unset MB_JUDGE_KEY
 python summarize.py "$RUN"
 ```
 
-裁判只处理已完成且未评分的真实任务。裁判错误不计零分，检查后加 `--retry-errors` 重试。模型正常结束却缺少有效作答时按缺失字段计零分。
+### 怎么看分数
 
-## 评分
+`main.mean` 是主分正确率，`main.n` 是已评分题数。查看成绩时先确认分母。裁判调用失败的题暂不计分，正常结束但没有有效答案的题计 0 分。
 
-| 题型 | 数量 | 主分为 1 的条件 |
-|---|---:|---|
-| L1 直接观察 | 5 | 最终答案正确 |
-| L2 追踪与推理 | 5 | 最终答案正确 |
-| L3-P 截断预测 | 4 | 预测结果和魔术原理均正确 |
-| L3-M 完整表演解释 | 2 | 表演结果和魔术原理均正确 |
+| 题号 | 题型 | 得 1 分的条件 |
+|---|---|---|
+| 001–005 | L1 直接观察 | 答案正确 |
+| 006–010 | L2 追踪与推理 | 答案正确 |
+| 011–014 | L3-P 截断预测 | 揭晓前预测正确，且原理正确 |
+| 015–016 | L3-M 完整表演解释 | 表演结果和原理均正确 |
 
-保留 `coarse`、`key_moments`、`reasoning` 和操作轨迹供分析。当前主分只用 `answer` 和 L3 的 `mechanism`。原理正确率只统计已评分的 L3。
+只有 L3 需要评原理，`mechanism_l3` 只统计已评分的 L3。保留 `coarse`、`key_moments`、`reasoning` 和工具轨迹供分析，不计入主分。
 
-## 开发与其他 Harness
+## 常用操作
+
+<details>
+<summary>跑全部 16 题，或使用已有视频</summary>
+
+```bash
+python prepare.py --download
+python run.py --all
+```
+
+以上是全量模拟。真实评测需在第 3 节第一步将作答命令替换为 `python run.py --live --all`，之后单独评分。
+
+已有视频可在准备前设置 `MB_VIDEOS` 指向含 `L1-01.mp4` 等文件的目录。准备脚本校验固定版本的 SHA-256，不覆盖同名文件。
+
+</details>
+
+<details>
+<summary>中断续跑、重试裁判和费用限制</summary>
+
+先在 Bash 中执行 `read -rp '原运行目录 ' RUN`，粘贴之前打印的路径。付费操作需重新设置对应密钥和确认变量。
+
+| 场景 | 命令 |
+|---|---|
+| 继续模拟 | `python run.py --resume "$RUN"` |
+| 继续真实作答 | `python run.py --live --resume "$RUN"` |
+| 重试失败的裁判 | `python judge.py "$RUN" --confirm-paid --retry-errors` |
+
+续跑跳过已完成题，保留原请求账本，旧尝试移入 `attempts/`。已评分的题不会重复评分。
+
+每次尝试限 30 分钟，每题累计最多 50 次网关请求。按每百万 token 缓存命中 0.04 元、未命中 2 元、输出 8 元估算。每次请求先预留约 2.16 元，用量返回后结算，未知用量保留预留额。余额不足以预留时会提前停止请求。新建运行目录会重置预算。实际费用以服务商账单为准，价格变化时请先更新 `scripts/gateway.py`。
+
+</details>
+
+<details>
+<summary>开发检查、隔离设计和其他 Harness</summary>
+
+真实任务容器禁止外网访问，不包含 GT 和 Oracle 解答。宿主机网关将对话和图片发送给模型服务，评分脚本在宿主机读取 GT。
 
 `tasks/` 保存各题题干、配置、Oracle 解答和评分文件。请通过运行脚本生成环境，直接把模板目录交给 Harbor 会缺少环境配置。
 
@@ -86,5 +157,7 @@ python prepare.py --tasks 001 013 --export prepared
 ```
 
 前四项无需付费接口，配置检查需要 Compose。最后一条在新目录中生成本机可用的 Harbor 任务，包含绝对路径、Oracle 和本地精确匹配裁判，仅用于流程测试。其他 Harness 需自行适配模型连接及图像回传，导出的断网容器无法直接访问外部 API。勿将仓库根目录挂给 Agent。
+
+</details>
 
 视频权利归原权利人所有，仅供非商业研究。标注反馈及移除申请请在 [Issues](https://github.com/jimmybai666/Magic-Bench/issues) 提供题号。
