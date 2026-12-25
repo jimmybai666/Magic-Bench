@@ -1,131 +1,90 @@
-# Magic Bench · Toy16
+# MagicBench · Protocol B
 
-Magic Bench 用魔术表演视频评测视觉 agent：模型要自己观察视频、定位关键证据、推理出结果和原理。Toy16 是 16 道中文题的试跑版，以 [Harbor](https://docs.harborframework.com/) 任务的形式发布。你可以用 Harbor 在容器里运行任何已接入的 agent（如 Codex、Claude Code），得到每题的分数和完整的 ATIF 轨迹。
+[16 道试验题与视频](https://huggingface.co/datasets/baibaidelaobai/MagicBench-toy16) · Harbor 0.31.0 · DeepSeek Harness 0.3.0-rc.4
 
-- 任务（本仓库）：[`tasks/`](tasks/)，共 16 个，一题一个文件夹，视频不在仓库里，镜像构建时从下面的 Hugging Face 数据集下载
-- 视频（Hugging Face，Dockerfile 构建时下载）：https://huggingface.co/datasets/baibaidelaobai/MagicBench-toy16
+Agent 在独立容器内编写代码检查视频，可多轮抽帧、裁剪、看图和提取音轨。每题只挂载当前片段，时间从 0 秒起算。16 题共用 `sandbox/Dockerfile`，只构建一次镜像。
 
-> Toy16 用于验证流程和分析错误，不用于正式模型排名。参考答案随任务公开（在 `tests/ground_truth.json` 中），请不要把它们放进被测 agent 的上下文。
+## 先跑两题，默认不调用付费 API
 
-## 1. 和普通视频问答有什么不同
-
-| | 视频问答 | Magic Bench（Harbor 任务） |
-|---|---|---|
-| 给模型的 | 视频加一个问题 | 视频、一个任务目标和一个可操作的容器环境 |
-| 模型做的 | 直接回答 | 自己抽帧、放大、比对、听音轨，再写出结果 |
-| 产出 | 一个答案 | 结果文件、多维分数和完整轨迹 |
-| 评分 | 答案对不对 | 结果、简析、推理、原理和证据定位，全部由 LLM 裁判判定 |
-
-## 2. 题目构成
-
-| 题型 | 数量 | 任务编号 | 任务 | 主分通过条件 |
-|---|---:|---|---|---|
-| L1 直接观察 | 5 | `magic-task-001` 到 `005` | 读取某一时刻的数量、颜色或牌面 | 结果正确 |
-| L2 追踪与推理 | 5 | `006` 到 `010` | 跨时刻追踪物体、状态或顺序 | 结果正确 |
-| L3-P 截断预测 | 4 | `011` 到 `014` | 视频在揭晓前结束，预测结果并解释原因 | 结果和原理均正确 |
-| L3-M 完整表演解释 | 2 | `015`、`016` | 看完整表演，说明结果和实现方式 | 结果和原理均正确 |
-
-每个任务的 `task.toml` 里的 `task_id`（如 `L2-03`）是题目的原始编号。16 个片段来自哔哩哔哩和 YouTube，各 8 个，保留原声。来源说明见第 8 节。
-
-## 3. 任务文件夹长什么样
-
-```
-magic-task-001/
-├── instruction.md          给 agent 的任务说明和输出格式（agent 只看得到这个）
-├── task.toml               超时、资源、产物、评分环境
-├── environment/
-│   └── Dockerfile          ubuntu + ffmpeg + python + OpenCV；构建镜像时从 Hugging Face 下载视频到 /app/data/video.mp4
-├── solution/
-│   └── solve.sh            参考解：直接写出标准答案，用来自检评分是否正常
-└── tests/
-    ├── test.sh             评分入口
-    ├── run_judge.py        读取下面两个文件，调用裁判模型，写出 reward.json
-    ├── ground_truth.json   参考答案（三种颗粒度，L3 另有 mechanism）
-    └── quality.toml        LLM 裁判的评分规则（各维度的取值和判定标准）
-```
-
-`tests/` 在 agent 运行结束后才上传进评分容器，agent 运行时看不到。任务文件夹本身只有几百 KB；视频在构建镜像时下载，所以首次运行需要能访问 Hugging Face。
-
-## 4. agent 要做什么
-
-1. 视频在容器的 `/app/data/video.mp4`。可用 ffmpeg、python3、OpenCV 和 Pillow，agent 自己决定怎么看。
-2. 把结果写入 `/app/output/answer.json`：
-   ```json
-   {
-     "answer": "最终结果",
-     "coarse": "一两句话：结论加主要依据，不写时间",
-     "key_moments": [{"time_sec": 3.2, "observation": "直接看到或听到的事实"}],
-     "reasoning": "证据如何支持结论"
-   }
-   ```
-3. 只有 L3 题的输出多一个 `mechanism` 字段（原理说明）；L1、L2 的输出没有这个字段。上面的示例是 L1、L2 的格式。
-4. 轨迹由 Harbor 自动记录并转成 ATIF 格式，不需要 agent 额外保存。
-
-## 5. 评分（全部由 LLM 裁判判定）
-
-评分规则写在每题的 `tests/quality.toml`，`run_judge.py` 把参考答案、agent 的 `answer.json` 和规则一起交给裁判模型，写出多维的 `/logs/verifier/reward.json`：
-
-| 键 | 含义 | 取值 |
-|---|---|---|
-| `main` | 主分：L1、L2 为结果正确；L3 为结果和原理都正确 | 0 或 1 |
-| `answer` | 最终结果是否正确，允许语义等价 | 0 或 1 |
-| `coarse` | 简析：结论错为 0；结论对时依据完全 1、部分 0.5、不符 0 | 0、0.5、1 |
-| `logic` | 推理是否由相关证据支持，无关键事实、顺序或因果错误 | 0 或 1 |
-| `mechanism` | 原理是否正确（**仅 L3 题有此键**） | 0 或 1 |
-| `evidence_recall` | 参考关键时刻中，被裁判判为匹配的比例 | 0 到 1 |
-| `evidence_precision` | agent 给出的关键时刻中，被裁判判为匹配的比例 | 0 到 1 |
-
-- **证据匹配**：裁判拿到参考关键时刻和 agent 关键时刻（各自从 0 编号），返回匹配的配对。一对匹配要同时满足：时间落在参考的 `valid_time_ranges` 内（没有就用 ±0.5 秒，试跑建议值，需要校准），并且描述的是同一个画面或声音事实。一个参考时刻最多匹配一个 agent 时刻，反之亦然。召回率和精确率只是匹配对数除以对应总数，没有其他程序判断。
-- **L1、L2 没有 `mechanism` 键**：Harbor 汇总时缺失的维度会记为 0，所以这个键只在 L3 题里出现。汇总时请按题型分别看，不要把所有题混在一起平均。
-- **失败处理**：`answer.json` 缺失或不合法、裁判调用或解析失败时，该题各项记 0，原因写入 `details.json` 的 `error` 并标记 `needs_review`。这样的 0 分不代表模型答错，统计时要单独列出。
-- 裁判的完整输出（含各维度的 `note`）在 `/logs/verifier/details.json`。
-- 轨迹不进分数。要分析 agent 有没有真的去看关键时间段，请读 `trajectory.json`。
-
-## 6. 运行
-
-需要 Docker 和 Python。
+在 Linux x86-64 或 WSL2 的项目根目录操作。需要 Python 3.11+、本机 Docker Engine 和 Compose 插件。首次安装、构建和下载视频需要联网。
 
 ```bash
-git clone https://github.com/jimmybai666/Magic-Bench.git
-cd Magic-Bench
-
-# 安装 Harbor（建议放在单独的虚拟环境）
-python -m pip install harbor
-
-# 被测 agent 与模型的 API，按你使用的 agent 设置
-export OPENAI_API_KEY=...
-
-# 裁判模型：需要 OpenAI 兼容的 /chat/completions 接口。key 只放环境变量
-export MB_JUDGE_BASE=https://your-judge-host/v1
-export MB_JUDGE_KEY=...
-export MB_JUDGE_MODEL=your-judge-model
-
-# 运行全部 16 题。-p 任务目录，-a agent，-m 模型，-o 结果目录
-harbor run -p tasks -a codex -m <模型名> -o jobs
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+docker build -t magicbench/agent:dsh-0.3.0-rc.4 sandbox
+python prepare.py --download --tasks 001 013
+python run.py --tasks 001 013
 ```
 
-常用参数（来自 Harbor 0.31.0 的 `harbor run --help`）：`-p` 本地任务或数据集目录，`-a` agent（如 `codex`、`claude-code`、`oracle`），`-m` 模型，`--ae KEY=VALUE` 传 agent 环境变量，`-o` 结果目录，`-n` 并发数（默认 4），`-i` 按任务名筛选（支持通配符，如 `-i 'magic-task-00*'`）。换成别的 agent 时，所需的 API 环境变量以该 agent 的说明为准。
+已有视频可设置 `MB_VIDEOS` 指向含 `L1-01.mp4` 等文件的目录。准备脚本对照固定版本校验 SHA-256，不覆盖同名文件。全部 16 题用 `python prepare.py --download` 和 `python run.py --all`。
 
-**先检查格式**：`harbor lint tasks/magic-task-*`。Windows 下如果报 `UnicodeDecodeError`，先设 `PYTHONUTF8=1`。
+模拟模式按预设步骤抽帧和放大，验证两次读图、工具轨迹和独立裁判。**预期两题均为 0 分**，模拟答案是占位文本。以终端显示的运行目录中 `status.json` 的 `completed` 判断流程是否通过。
 
-**先自检**：用 Harbor 内置的参考解 agent（oracle）跑一遍，答案、简析、推理、原理（L3）和证据分都应该满分，`main` 为 1。不满分就说明环境或评分有问题，先别跑真实 agent。
+## 查看结果与续跑
+
+将下方路径替换成启动时打印的目录。续跑跳过已完成的题，原失败记录移到 `attempts/`。
+
 ```bash
-harbor run -p tasks -a oracle -o jobs
+RUN=runs/mock-替换为实际编号
+python summarize.py "$RUN"
+python run.py --resume "$RUN"
 ```
 
-**先小规模**：先跑 `magic-task-001` 和 `magic-task-013` 两题（`-i magic-task-001 -i magic-task-013`），确认 agent 能写出 `answer.json`、裁判能连通，再跑全部。
+- `summary.json` 汇总完成情况、评分和用量。模拟分数不进入正式统计。
+- `results/001/` 保存题干、视频指纹、Harbor 日志、ATIF 轨迹和提交的答案。真实模式还保存请求记录和去重后的图片。
+- `jobs/` 保存 Harbor 原始产物。运行目录可能包含答案、视频帧和模型输出，请勿公开。
 
-## 7. 已知限制
+## 真实评测，单独计费
 
-- **尚未在容器里完整跑通过**：任务目录已通过 `harbor lint`，参数也对照了 `harbor run --help`，但参考解自检和真实 agent 的运行还没有在本仓库发布前做完，评分脚本可能还有问题。
-- **依赖 Hugging Face 在线**：视频下载地址写在各任务的 Dockerfile 里，数据集改名或下线会导致构建失败。
-- **参考答案是公开的**。agent 如果能联网，理论上可以在仓库里找到答案。运行时请限制 agent 的网络，只放行模型 API；这一项需要你按所用沙箱配置，本仓库没有替你限制。
-- **裁判会出错，且换裁判分数会变**。请固定裁判模型并写进运行记录，先人工抽查几题的裁判结论。时间匹配也由裁判判定，可能不如程序严格。
-- **音频**：视频保留原声，能否利用取决于所用 agent 和模型。若 agent 听不到声音，依赖声音的题（如评委口述）可能答不出，请在结果里注明。
-- **证据时间窗口、裁判规则都是首版**，试跑后会调整。
-- 部分标注还没有人工逐条核对，发现答案或关键时刻有误请反馈题号。
-- 视频不足 7 秒的 L3 题（`magic-task-011`、`012`）很短，抽帧稀疏的 agent 可能漏掉关键动作。
+先确认模拟通过，并核对 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。网关限定 deepseek-flash，按每百万 token 缓存命中 0.04 元、未命中 2 元、输出 8 元估算。价格变化时请先更新 `scripts/gateway.py`。以下命令在 Bash 中执行。
 
-## 8. 来源与使用
+```bash
+read -rsp 'DeepSeek API Key ' DEEPSEEK_API_KEY && echo
+export DEEPSEEK_API_KEY MB_CONFIRM_PRICING=yes
+python run.py --live --tasks 001
+unset DEEPSEEK_API_KEY MB_CONFIRM_PRICING
+```
 
-16 个片段分别来自哔哩哔哩和 YouTube，各 8 个，来源链接和片段范围见 Hugging Face 数据集中的 `questions.jsonl`。本项目用于非商业研究，视频权利归原权利人所有。如需更正标注或申请移除片段，请通过 [GitHub Issues](https://github.com/jimmybai666/Magic-Bench/issues) 联系，并提供题号。
+每题限 30 分钟、累计 50 次网关请求。每个运行目录的模型费用估算上限为 3 元，单次先预留约 2.16 元，再按返回用量结算。用量未知时保留预留额。续跑用 `python run.py --live --resume "$RUN"`，需重新设置密钥和确认价格。新建运行目录会重新计算预算。实际费用以供应商账单为准。
+
+容器禁用外网，真实任务不带参考答案和解题脚本。宿主机将对话及选取的图片发送到模型服务。**裁判另行计费**，会收到题干、参考答案和模型提交的评分字段。仅使用可信、兼容 Chat Completions 的 HTTPS 服务。
+
+```bash
+RUN=runs/live-替换为实际编号
+export MB_JUDGE_BASE=https://judge.example.org/v1 MB_JUDGE_MODEL=替换为实际模型
+read -rsp 'Judge API Key ' MB_JUDGE_KEY && echo
+export MB_JUDGE_KEY
+python judge.py "$RUN" --confirm-paid
+unset MB_JUDGE_KEY
+python summarize.py "$RUN"
+```
+
+裁判只处理已完成且未评分的真实任务。裁判错误不计零分，检查后加 `--retry-errors` 重试。模型正常结束却缺少有效作答时按缺失字段计零分。
+
+## 评分
+
+| 题型 | 数量 | 主分为 1 的条件 |
+|---|---:|---|
+| L1 直接观察 | 5 | 最终答案正确 |
+| L2 追踪与推理 | 5 | 最终答案正确 |
+| L3-P 截断预测 | 4 | 预测结果和魔术原理均正确 |
+| L3-M 完整表演解释 | 2 | 表演结果和魔术原理均正确 |
+
+保留 `coarse`、`key_moments`、`reasoning` 和操作轨迹供分析。当前主分只用 `answer` 和 L3 的 `mechanism`。原理正确率只统计已评分的 L3。
+
+## 开发与其他 Harness
+
+`tasks/` 保存各题题干、配置、Oracle 解答和评分文件。请通过运行脚本生成环境，直接把模板目录交给 Harbor 会缺少环境配置。
+
+```bash
+python tests/scoring.py
+python smoke_test/test_gateway.py
+python -m unittest discover -s tests
+python -m tests.configs
+python prepare.py --tasks 001 013 --export prepared
+```
+
+前四项无需付费接口，配置检查需要 Compose。最后一条在新目录中生成本机可用的 Harbor 任务，包含绝对路径、Oracle 和本地精确匹配裁判，仅用于流程测试。其他 Harness 需自行适配模型连接及图像回传，导出的断网容器无法直接访问外部 API。勿将仓库根目录挂给 Agent。
+
+视频权利归原权利人所有，仅供非商业研究。标注反馈及移除申请请在 [Issues](https://github.com/jimmybai666/Magic-Bench/issues) 提供题号。

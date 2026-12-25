@@ -2,3 +2,11 @@ jobs/
 .env
 __pycache__/
 *.pyc
+
+runs/
+videos/
+.env.*
+!.env.example
+.venv/
+*.mp4
+prepared/
