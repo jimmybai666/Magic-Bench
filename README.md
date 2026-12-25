@@ -4,20 +4,42 @@ MagicBench 测试 AI 能否自己查找视频证据、追踪道具变化并解�
 
 **第一次使用，先跑下面两题。无需 API Key，看到两题完成即可停止。**
 
+## 环境要求
+
+**推荐 Ubuntu 24.04 x86-64 + Python 3.12 + Docker Compose。** 使用远程模型 API 或模拟测试时，本机无需 GPU、CUDA 或模型权重。
+
+| 运行位置 | 所需环境 | 谁来安装 |
+|---|---|---|
+| 宿主机 | Linux x86-64，或 Windows 上的 WSL2 Ubuntu（x86-64） | 自行准备，在 Bash 中执行下方命令 |
+| 宿主机 | Git、Python 3.12 及以上、venv、Docker Engine 和 Compose 插件 | 自行准备，当前用户需能运行 Docker |
+| Python 虚拟环境 | Harbor 0.31.0，负责调度任务和收集结果 | 第 1 节通过 [requirements.txt](requirements.txt) 安装 |
+| Agent 容器 | Ubuntu 24.04、Node.js 24.24.0、DeepSeek Harness 0.3.0-rc.4 | 构建[共享镜像](sandbox/Dockerfile)时自动安装 |
+| Agent 容器 | Bash、FFmpeg、ffprobe、Python 3、OpenCV、NumPy、Pillow | 镜像自带，无需在宿主机重复安装 |
+
+- **资源**　默认逐题运行。每题配置为 2 个 CPU、4 GiB 内存和 10 GiB 存储。宿主机还要为系统、镜像、视频及运行记录留出空间。
+- **网络**　首次准备需联网安装依赖、构建镜像和下载视频。作答容器禁用外网。真实评测由宿主机访问模型和裁判 API，模拟测试无需密钥。
+- **Windows**　使用 Docker Desktop 时，在 Settings → Resources → WSL Integration 中启用当前 Ubuntu，然后在 Ubuntu 终端操作。
+
 ## 1. 跑通两题
 
-使用 Linux x86-64 或 Windows 的 WSL2 Ubuntu。请在 Bash 终端操作，准备好 Git、Python 3.11+（含 venv）和带 Compose 插件的 Docker。首次安装和下载视频需要联网。
-
-### 获取代码并检查 Docker
+### 检查宿主机并获取代码
 
 ```bash
-git clone https://github.com/jimmybai666/Magic-Bench.git
-cd Magic-Bench
+uname -m
+python3 --version
+git --version
 docker info
 docker compose version
 ```
 
-已有仓库可直接进入项目根目录。若 `docker info` 无法连接，先启动 Docker。使用 WSL2 时，请确认 Docker Desktop 已为当前 Ubuntu 开启 WSL Integration。
+确认架构为 `x86_64`、Python 至少为 `3.12`，且 `docker info` 能显示 Server 信息。若系统有多个 Python 版本，下一步请用符合要求的解释器创建虚拟环境，例如 `python3.12 -m venv .venv`。
+
+首次使用请克隆仓库。已有代码可直接进入项目根目录。
+
+```bash
+git clone https://github.com/jimmybai666/Magic-Bench.git
+cd Magic-Bench
+```
 
 ### 安装环境，只需一次
 
@@ -29,6 +51,19 @@ docker build -t magicbench/agent:dsh-0.3.0-rc.4 sandbox
 ```
 
 16 题共用一个镜像，每题启动独立容器，只挂载当前视频。以后重新打开终端，进入项目目录并执行 `source .venv/bin/activate` 即可。
+
+<details>
+<summary>可选检查 · 确认镜像里的工具能运行</summary>
+
+```bash
+harbor --version
+docker run --rm --network none --user agent magicbench/agent:dsh-0.3.0-rc.4 \
+  bash -ec 'node --version && dsh --version && command -v ffmpeg ffprobe && python3 -c "import cv2, numpy, PIL; print(cv2.__version__)"'
+```
+
+命令应显示版本和工具路径，且没有导入错误。此检查不需要视频或密钥。
+
+</details>
 
 ### 下载片段并运行模拟测试
 
