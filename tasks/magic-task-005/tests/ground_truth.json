@@ -1,0 +1,25 @@
+{
+  "id": "L1-05",
+  "level": "L1",
+  "question": "第一次移开画面右侧的碗并露出球时，碗下有几颗红球？",
+  "reference": {
+    "gt_answer": "2",
+    "answer_coarse": "2颗。右碗第一次移开后，原处露出两颗并排的球。",
+    "answer_fine": {
+      "answer": "2颗红球。",
+      "reasoning": "右碗被翻起并移到下方后，原先遮住的位置清楚露出左右并排的两颗球。",
+      "key_moments": [
+        {
+          "time_sec": 33.459,
+          "observation": "右碗口朝上，碗的右上方可见两颗相邻的球，左碗仍倒扣。",
+          "valid_time_ranges": [
+            [
+              33.459,
+              35.459
+            ]
+          ]
+        }
+      ]
+    }
+  }
+}

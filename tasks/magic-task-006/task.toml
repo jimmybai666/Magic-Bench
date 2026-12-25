@@ -1,0 +1,28 @@
+version = '1.0'
+artifacts = ['/app/output/answer.json']
+
+[metadata]
+benchmark = 'MagicBench-toy16'
+category = 'video-reasoning'
+task_id = 'L2-01'
+level = 'L2'
+task_type = ''
+tags = ['magicbench', 'L2', 'visual-agentic', 'llm-judge']
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+environment_mode = 'separate'
+
+[verifier.env]
+MB_JUDGE_BASE = '${MB_JUDGE_BASE}'
+MB_JUDGE_KEY = '${MB_JUDGE_KEY}'
+MB_JUDGE_MODEL = '${MB_JUDGE_MODEL}'
+
+[environment]
+build_timeout_sec = 900.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
