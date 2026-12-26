@@ -14,7 +14,8 @@ fields = ['answer', 'mechanism'] if l3 else ['answer']
 
 
 def finish(scores, note, status):
-    details = dict(id=gt['id'], status=status, note=note, needs_review=status != 'graded')
+    details = dict(id=gt['id'], status=status, note=note, judge_version=rules['version'],
+                   needs_review=status != 'graded')
     (out / 'details.json').write_text(json.dumps(details, ensure_ascii=False, indent=2))
     if status == 'judge_error':
         raise SystemExit(1)

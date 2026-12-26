@@ -1,6 +1,6 @@
 # MagicBench · Toy16
 
-MagicBench 用魔术表演视频评测视觉 agent：模型要自己抽帧、放大、比对，找出关键证据，再给出结果；L3 题还要解释魔术原理。Toy16 是 16 道中文试跑题，以 [Harbor](https://docs.harborframework.com/) 任务的形式运行，每题一个隔离容器，产出分数和完整轨迹。
+MagicBench 用魔术表演视频评测视觉 agent：模型要自己抽帧、放大、比对，找出关键证据，再给出结果；L3 题还要解释魔术原理。Toy16 是 16 道中文试跑题，以 [Harbor](https://docs.harborframework.com/) 任务的形式运行，每题的作答和评分在独立容器中完成。按第 4 节运行会逐题保存操作轨迹。
 
 > Toy16 用于验证流程和分析错误，不用于正式排名。参考答案随任务公开（`tasks/*/tests/`），不要把它们放进被测 agent 的上下文。
 
@@ -32,9 +32,10 @@ Magic-Bench/
 ├── harbor/
 │   ├── Dockerfile          # 16 题共用的镜像 magicbench/base：工具 + DeepSeek Harness
 │   └── mock_judge.py       # 本地精确匹配裁判，只用于 oracle 自检
-├── prepare.py              # 唯一入口：下载/校验视频，导出 Harbor 任务
+├── prepare.py              # 下载、校验视频，导出 Harbor 任务
 ├── scripts/
 │   ├── tasks.py            # 校验原题与视频，生成标准 Harbor 任务
+│   ├── save_traces.py      # Harbor 每题结束后保存 ATIF 轨迹到本机
 │   ├── sha256.json         # 原题文件校验值，防止误改
 │   └── videos.json         # 视频的固定版本号与 sha256
 ├── tasks/magic-task-001…016/   # 原题（源文件，不要直接交给 harbor）
@@ -102,9 +103,11 @@ python prepare.py                    # 只校验，不下载
 
 每题显示 `OK` 即表示视频 sha256 与固定版本一致。校验不通过的视频不会被使用。
 
-## 3. 自检：oracle 跑一遍（免费）
+每个人在自己的电脑上导出任务，导出目录引用当前视频的本机路径。视频只读挂载，无需复制。升级本版、移动视频或更换裁判域名后请重新导出。
 
-用参考答案和本地裁判验证容器、挂载和评分链路，不需要任何 API key：
+## 3. 离线自检（可选）
+
+使用 Oracle 和本地裁判验证容器、挂载及评分流程。两边均断网，不需要密钥，Oracle 不产生模型操作轨迹。
 
 ```bash
 python prepare.py --export ../mb-oracle --judge mock
@@ -126,34 +129,47 @@ export MB_JUDGE_MODEL=your-judge-model
 read -rsp 'Judge API Key: ' MB_JUDGE_KEY && echo && export MB_JUDGE_KEY
 ```
 
-PowerShell 可以把这几行 `$env:XXX = "..."` 写进一个**仓库外**的 `.ps1` 文件，每次用 `. C:\path\keys.ps1` 载入。
+PowerShell 可用 `$env:MB_JUDGE_BASE = "https://your-judge.example.com/v1"` 设置非敏感参数。密钥请通过密码管理器等方式注入当前会话。
 
-裁判是任意兼容 OpenAI Chat Completions 的服务。Harbor 从宿主机的 `DEEPSEEK_API_KEY` 读取 key 并传给容器里的 dsh；`MB_JUDGE_*` 传给评分容器。
+导出前先设置 `MB_JUDGE_BASE`。裁判需兼容 OpenAI Chat Completions，使用 HTTPS 专用域名和默认端口。作答容器只放行 `api.deepseek.com`，独立评分容器只放行裁判域名。离线自检和真实评测分别通过 `--judge mock` 和 `--judge llm` 选择，旧的 `--net` 参数已移除。
 
 ### 导出并运行
 
-建议先跑一题确认能出分：
+第一轮建议只测 001。从仓库根目录执行下面的命令，确认轨迹已保存后再扩展到更多题。真实评测会产生 API 费用。
 
 ```bash
-python prepare.py --tasks 001 --export ../mb-dsh --judge llm --net public
-harbor run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
+python prepare.py --tasks 001 --export ../mb-dsh --judge llm
+python -m harbor.cli.main run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
+  --allow-agent-host api.deepseek.com \
   --ak enable_vision=true --ak disable_web_search=true --ak skip_install=true \
+  --atif-version 1 --plugin scripts.save_traces:SaveTraces \
   -n 1 -o ../mb-jobs
 ```
 
-全部 16 题：去掉 `--tasks 001`，换一个导出目录，并行数按内存调整（如 `-n 4`）。
+这里通过 Python 启动 Harbor 0.31.0，便于加载仓库内的轨迹插件。上面的续行符适用于 Bash，PowerShell 请将运行命令合成一行。跑全部 16 题时去掉 `--tasks 001`，使用新的导出目录并同步修改 `-p`。
 
 | 参数 | 作用 |
 |---|---|
-| `--net public` | dsh 在容器内直接请求 DeepSeek API，所以 agent 容器必须能联网 |
-| `enable_vision=true` | 必须开启，否则模型看不到抽出的帧 |
-| `disable_web_search=true` | 关闭 dsh 自带的网页搜索工具 |
-| `skip_install=true` | 使用镜像里预装的 dsh，不在运行时联网安装 |
-| `-m deepseek/<模型>` | 需支持图片输入；可用模型以 DeepSeek 控制台 `/models` 为准 |
+| `--allow-agent-host api.deepseek.com` | 指定唯一的模型 API 域名，避免自动追加主机 |
+| `enable_vision=true` | 让模型接收图片 |
+| `disable_web_search=true` | 禁用 Harness 的网页搜索工具 |
+| `skip_install=true` | 使用镜像里的 dsh |
+| `--atif-version 1` | 要求 Harbor 写入 ATIF v1 |
+| `--plugin scripts.save_traces:SaveTraces` | 逐题校验并独立保存轨迹 |
 
-其他 agent：terminus-2 这类在宿主机上运行的 agent 用默认的 `--net offline` 导出（容器无网络）；claude-code、codex 这类装进容器的 agent 用 `--net public`。
+### 网络范围
 
-## 5. 查看结果
+- 真实评测由 Harbor 启动网络过滤容器，两个角色各自使用固定的域名白名单。GitHub 和 Hugging Face 均不在放行范围内。直接运行 `docker compose up` 不会应用 Harbor 策略。
+- 过滤按域名生效，不能区分同域名下的 API 路径。两个服务共用同一域名时，应用层权限仍取决于各自密钥。请勿追加其他主机。
+- 构建镜像和下载视频在宿主机进行。可在 Linux 或 WSL 中执行 `sh tests/network_probe.sh`，使用内部 Docker 网络与本地 HTTPS 服务检查放行及阻断情况。首次构建测试镜像需要联网，测试本身无需 API 密钥。
+
+## 5. 保存轨迹与查看结果
+
+每道题结束时，插件校验 Harbor 生成的 `agent/trajectory.json`，将轨迹另存到仓库根目录下的 `trajectories/<作业名>/<题号及运行编号>/trajectory.json`。终端会打印保存路径。不同次运行分开存放，已有文件不会被覆盖。
+
+如果原始 ATIF 缺失、损坏或没有 Agent 操作，插件会尝试从同题的 `agent/dsh-events.jsonl` 转换。两者都不可用时终端会显示「轨迹未保存」和题号。请保留原始作业目录并检查日志。轨迹保存情况不改变题目得分。运行 `python -m unittest discover -s tests` 可使用模拟事件验证保存流程。
+
+轨迹包含 Harness 实际记录的工具调用、参数、返回结果等。读图操作不一定附带原图。该插件只保存 ATIF 文件，不复制评分目录、密钥配置或额外图片。保留原始作业目录可供后续排查。
 
 每次 `harbor run` 在 `-o` 目录下生成一个以时间命名的目录，每题一个子目录：
 
@@ -162,14 +178,12 @@ harbor run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
 | 得分 | `verifier/reward.json` |
 | 裁判评语与状态 | `verifier/details.json` |
 | agent 提交的答案 | `artifacts/app/output/answer.json` |
-| 完整轨迹（ATIF）：抽帧命令、读图、推理 | `agent/trajectory.json` |
+| Harbor 原始操作轨迹（ATIF） | `agent/trajectory.json` |
 | 运行错误 | `trial.log`、`exception.txt` |
-
-也可以用 `harbor view ../mb-jobs` 在网页里浏览。
 
 ## 评分
 
-`tests/run_judge.py` 把题目、参考答案和 agent 的 `answer.json` 交给裁判模型，写出 `reward.json`：
+各题的 `tests/run_judge.py` 使用 [quality.toml 的 pilot 段](tasks/magic-task-001/tests/quality.toml) 中的 `toy16-judge-v2`。L1 和 L2 只判最终结果，L3 独立判断结果与原理。允许语义等价的表达，数量、对象、位置和顺序须符合题意。原理要说明关键操作如何产生效果。轨迹、`coarse`、`reasoning` 和 `key_moments` 不参与打分。
 
 | 键 | 含义 | 取值 |
 |---|---|---|
@@ -191,11 +205,10 @@ harbor run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
 |---|---|---|---|---|---|
 | [2026-12-26](results/deepseek-flash-2026-12-26/summary.md) | DeepSeek Harness · `deepseek-flash` | `deepseek-v4-pro` | 5/5 | 5/5 | 0/6（结果对 3/6） |
 
-> 同厂商自评，仅用于验证流程，不是正式成绩。每题的答案、分数和裁判评语见 [`results/`](results/)，不含视频、图片和轨迹。
+> 本次历史试跑采用旧版裁判和开放网络，同厂商自评只用于验证流程。每题的答案、分数和裁判评语见 [`results/`](results/)，不含视频、图片和轨迹。
 
 ## 已知限制
 
-- `--net public` 下 agent 容器能上网，理论上可能搜到本仓库公开的参考答案。发布成绩时请说明。
 - 裁判应与被测模型来自不同厂商并固定版本，否则只能当流程验证。
 - Harbor 0.31.0 的 `harbor lint` 需要较新的 Docker Compose（支持 `--no-env-resolution`），旧版会误报 compose 配置错误，不影响 `harbor run`。
 - 镜像中的 Node 为 `linux-x64` 版本，只能在 x86-64 上构建。
@@ -203,7 +216,7 @@ harbor run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
 
 ## 不要上传的内容
 
-视频、抽出的帧、运行记录（`jobs/`，其中的轨迹含图片，`config.json`、日志可能含环境变量）都不要提交或公开分享。视频已在 `.gitignore`（`videos/`、`*.mp4`）中排除。
+`trajectories/` 已加入 `.gitignore`。轨迹及原始日志可能包含敏感信息，保留在本地。请勿提交视频、抽出的帧、轨迹和作业目录。
 
 ## 来源与使用
 

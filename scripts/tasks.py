@@ -1,15 +1,18 @@
-"""Validate pilot task sources and videos, and stage standalone Harbor tasks."""
+"""Validate pilot task sources and videos, and stage local Harbor tasks."""
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import tomllib
 from pathlib import Path as P
+from urllib.parse import urlsplit
 
 ROOT = P(__file__).resolve().parents[1]
 HASHES = json.loads((ROOT / "scripts/sha256.json").read_text(encoding="utf-8"))
 IMAGE = "magicbench/base:latest"
+AGENT_HOST = "api.deepseek.com"
 MEDIA = json.loads((ROOT / "scripts/videos.json").read_text(encoding="utf-8"))
 IDS = [f"{n:03}" for n in range(1, 17)]
 
@@ -44,13 +47,27 @@ def write(path, text, mode=None):
         path.chmod(mode)
 
 
-def stage(t, base, video, judge="llm", offline=True):
-    """Write one standalone Harbor task at t.
+def judge_api_host(base):
+    """Accept one HTTPS API origin, never a wildcard, IP range, or embedded credentials."""
+    try:
+        url = urlsplit(base)
+        host = url.hostname or ""
+        if (
+            url.scheme == "https"
+            and url.netloc.lower() in {host, host + ":443"}
+            and len(host) <= 253
+            and re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
+            and not host.endswith(".localhost")
+            and not re.search(r"[\x00-\x20\x7f?#\\]", base)
+        ):
+            return host
+    except ValueError:
+        pass
+    raise ValueError("Set MB_JUDGE_BASE to the judge's HTTPS API base, e.g. https://judge.example.org/v1")
 
-    judge="llm": the original verifier, which calls MB_JUDGE_* from the verifier container.
-    judge="mock": a local exact-match judge, for oracle self-tests without a paid API.
-    offline: the agent container gets no network interface (docker network_mode: none).
-    """
+
+def stage(t, base, video, *, judge_host):
+    """Export a local task. None selects the offline oracle self-test."""
     (t / "environment").mkdir(parents=True)
     shutil.copyfile(base / "instruction.md", t / "instruction.md")
     shutil.copytree(base / "solution", t / "solution")
@@ -60,7 +77,7 @@ def stage(t, base, video, judge="llm", offline=True):
         shutil.copyfile(base / "tests" / f, t / "tests" / f)
     cfg = (base / "task.toml").read_text(encoding="utf-8")
     cfg = cfg.replace("[agent]", "[agent]\nuser = 'agent'")
-    if judge == "mock":
+    if judge_host is None:
         shutil.copyfile(ROOT / "harbor/mock_judge.py", t / "tests/mock.py")
         write(t / "tests/original.sh", (base / "tests/test.sh").read_text(encoding="utf-8"), 0o755)
         write(t / "tests/test.sh", "#!/bin/bash\nexec python3 /tests/mock.py\n", 0o755)
@@ -68,18 +85,34 @@ def stage(t, base, video, judge="llm", offline=True):
     else:
         shutil.copyfile(base / "tests/test.sh", t / "tests/test.sh")
         (t / "tests/test.sh").chmod(0o755)
-    write(t / "task.toml", cfg + f'docker_image = "{IMAGE}"\n')
+    resources = cfg.split("[environment]\n", 1)[1]
+    cfg += f'docker_image = "{IMAGE}"\n'
+    if judge_host is not None:
+        # Each sandbox keeps one allowlist for its lifetime. No policy handoff.
+        # Omit the verifier image override so Harbor uploads tests only to the verifier.
+        cfg += network_policy(AGENT_HOST)
+        cfg += "\n[verifier.environment]\n" + resources + network_policy(judge_host)
+    write(t / "task.toml", cfg)
+    write(t / "environment/docker-compose.yaml", compose_text(video, offline=judge_host is None))
+
+
+def network_policy(host):
+    return f'network_mode = "allowlist"\nallowed_hosts = {json.dumps([host])}\n'
+
+
+def compose_text(video, *, offline):
+    """Mount the one verified local clip. Compose interprets a single $ as interpolation."""
     main = dict(
         image=IMAGE,
         pull_policy="never",
         command=["sleep", "infinity"],
         volumes=[dict(type="bind", source=video.as_posix().replace("$", "$$"),
+                      bind={"create_host_path": False},
                       target="/app/data/video.mp4", read_only=True)],
     )
     if offline:
         main["network_mode"] = "none"
-    write(t / "environment/docker-compose.yaml",
-          json.dumps({"services": {"main": main}}, indent=2) + "\n")
+    return json.dumps({"services": {"main": main}}, indent=2) + "\n"
 
 
 if __name__ == "__main__":

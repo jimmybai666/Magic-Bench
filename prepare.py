@@ -1,8 +1,8 @@
-"""Download pinned videos, then export standalone Harbor tasks.
+"""Download pinned videos, then export local Harbor tasks.
 
     python prepare.py --download --tasks 001 013
     python prepare.py --tasks 001 013 --export dataset --judge mock   # oracle self-test
-    python prepare.py --export dataset                                # all 16, LLM judge
+    python prepare.py --export dataset --judge llm                    # API-only evaluation
 """
 
 import argparse
@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 from urllib.request import urlopen
 
-from scripts.tasks import IDS, MEDIA, ROOT, source, stage, video_for
+from scripts.tasks import IDS, MEDIA, ROOT, judge_api_host, source, stage, video_for
 
 
 def download(base):
@@ -40,19 +40,22 @@ if __name__ == "__main__":
     cli.add_argument("--tasks", nargs="+", choices=IDS, default=IDS)
     cli.add_argument("--download", action="store_true")
     cli.add_argument("--export", type=Path, help="new directory to write Harbor tasks into")
-    cli.add_argument("--judge", choices=("llm", "mock"), default="llm",
-                     help="llm: MB_JUDGE_* API (default). mock: local exact match, for oracle")
-    cli.add_argument("--net", choices=("offline", "public"), default="offline",
-                     help="offline: no network in the agent container (oracle, terminus-2). "
-                          "public: for agents installed in the container (claude-code, codex)")
+    cli.add_argument("--judge", choices=("mock", "llm"),
+                     help="required for --export: mock runs offline, llm allows only the API hosts")
     args = cli.parse_args()
     if args.export:
+        if not args.judge:
+            cli.error("--export requires --judge mock (offline self-test) or --judge llm (API evaluation)")
+        try:
+            host = judge_api_host(os.getenv("MB_JUDGE_BASE", "")) if args.judge == "llm" else None
+        except ValueError as exc:
+            cli.error(str(exc))
         args.export.mkdir(parents=True)
     for number in args.tasks:
         base = source(number)
         if args.download:
             download(base)
-        video, digest = video_for(number, base)
+        video, _ = video_for(number, base)
         if args.export:
-            stage(args.export.resolve() / base.name, base, video, args.judge, args.net == "offline")
+            stage(args.export / base.name, base, video, judge_host=host)
         print(number, video.name, "OK", flush=True)

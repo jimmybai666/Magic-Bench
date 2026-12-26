@@ -10,3 +10,7 @@ videos/
 .venv/
 *.mp4
 prepared/
+
+/trajectories/
+**/agent/trajectory.json
+**/agent/dsh-events.jsonl
