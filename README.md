@@ -33,6 +33,7 @@ Magic-Bench/
 │   ├── Dockerfile          # 16 题共用的镜像 magicbench/base：工具 + DeepSeek Harness
 │   └── mock_judge.py       # 本地精确匹配裁判，只用于 oracle 自检
 ├── prepare.py              # 下载、校验视频，导出 Harbor 任务
+├── run.py                  # 启动离线自检或真实评测，后者逐题保存轨迹
 ├── scripts/
 │   ├── tasks.py            # 校验原题与视频，生成标准 Harbor 任务
 │   ├── save_traces.py      # Harbor 每题结束后保存 ATIF 轨迹到本机
@@ -46,7 +47,7 @@ Magic-Bench/
 └── requirements.txt        # harbor==0.31.0
 ```
 
-以下目录在本地生成，**不进 Git**：`videos/`（视频，已在 `.gitignore`）、导出的任务目录、Harbor 的 `jobs/` 运行记录。
+本地生成的文件包括 `videos/`、导出的任务目录、Harbor 作业目录（默认 `../mb-jobs/`）和 `trajectories/`，请勿提交到 Git。
 
 ## 环境要求
 
@@ -111,7 +112,7 @@ python prepare.py                    # 只校验，不下载
 
 ```bash
 python prepare.py --export ../mb-oracle --judge mock
-harbor run -y -p ../mb-oracle -a oracle -n 4 -o ../mb-jobs
+python run.py ../mb-oracle
 ```
 
 结果表里每题 `Main` 都应为 `1.000`，L3 题还会多一个 `mechanism`。`--export` 要求目标目录不存在，重新导出请换目录名或先删除旧目录。
@@ -135,27 +136,23 @@ PowerShell 可用 `$env:MB_JUDGE_BASE = "https://your-judge.example.com/v1"` 设
 
 ### 导出并运行
 
-第一轮建议只测 001。从仓库根目录执行下面的命令，确认轨迹已保存后再扩展到更多题。真实评测会产生 API 费用。
+在仓库根目录运行。建议先测 001，确认独立轨迹已保存后再扩大范围。`--live` 会调用被测模型和裁判 API，可能产生费用。
 
 ```bash
 python prepare.py --tasks 001 --export ../mb-dsh --judge llm
-python -m harbor.cli.main run -y -p ../mb-dsh -a deepseek-harness -m deepseek/deepseek-flash \
-  --allow-agent-host api.deepseek.com \
-  --ak enable_vision=true --ak disable_web_search=true --ak skip_install=true \
-  --atif-version 1 --plugin scripts.save_traces:SaveTraces \
-  -n 1 -o ../mb-jobs
+python run.py ../mb-dsh --live
 ```
 
-这里通过 Python 启动 Harbor 0.31.0，便于加载仓库内的轨迹插件。上面的续行符适用于 Bash，PowerShell 请将运行命令合成一行。跑全部 16 题时去掉 `--tasks 001`，使用新的导出目录并同步修改 `-p`。
+`run.py` 会检查视频和导出配置。使用自定义视频目录时，请保持 `MB_VIDEOS` 与导出时一致。省略 `--live` 时只接受离线自检目录，混用两种任务会直接报错。
 
-| 参数 | 作用 |
-|---|---|
-| `--allow-agent-host api.deepseek.com` | 指定唯一的模型 API 域名，避免自动追加主机 |
-| `enable_vision=true` | 让模型接收图片 |
-| `disable_web_search=true` | 禁用 Harness 的网页搜索工具 |
-| `skip_install=true` | 使用镜像里的 dsh |
-| `--atif-version 1` | 要求 Harbor 写入 ATIF v1 |
-| `--plugin scripts.save_traces:SaveTraces` | 逐题校验并独立保存轨迹 |
+运行脚本自动调用 Harbor 的 `deepseek-harness` 和 `deepseek/deepseek-flash`，启用图片输入，关闭网页搜索，使用预装的 dsh。它会指定模型 API 域名、ATIF v1 和逐题轨迹保存插件。默认串行，`-n` 设置并发数，`-o` 指定 Harbor 作业目录。
+
+运行全部 16 题时使用新的导出目录。以下示例并行 4 题。
+
+```bash
+python prepare.py --export ../mb-all --judge llm
+python run.py ../mb-all --live -n 4
+```
 
 ### 网络范围
 
@@ -167,7 +164,7 @@ python -m harbor.cli.main run -y -p ../mb-dsh -a deepseek-harness -m deepseek/de
 
 每道题结束时，插件校验 Harbor 生成的 `agent/trajectory.json`，将轨迹另存到仓库根目录下的 `trajectories/<作业名>/<题号及运行编号>/trajectory.json`。终端会打印保存路径。不同次运行分开存放，已有文件不会被覆盖。
 
-如果原始 ATIF 缺失、损坏或没有 Agent 操作，插件会尝试从同题的 `agent/dsh-events.jsonl` 转换。两者都不可用时终端会显示「轨迹未保存」和题号。请保留原始作业目录并检查日志。轨迹保存情况不改变题目得分。运行 `python -m unittest discover -s tests` 可使用模拟事件验证保存流程。
+如果原始 ATIF 缺失、损坏或没有 Agent 操作，插件会尝试从同题的 `agent/dsh-events.jsonl` 转换。两者都不可用时终端会显示「轨迹未保存」和题号。请保留原始作业目录并检查日志。真实评测结束后，若有题目缺少独立轨迹文件，`run.py` 会列出题号并以非零状态退出，已有得分不变。运行 `python -m unittest discover -s tests` 可使用模拟事件验证保存流程。
 
 轨迹包含 Harness 实际记录的工具调用、参数、返回结果等。读图操作不一定附带原图。该插件只保存 ATIF 文件，不复制评分目录、密钥配置或额外图片。保留原始作业目录可供后续排查。
 
